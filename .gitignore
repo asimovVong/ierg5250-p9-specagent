@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv_server/
+
+# internal pre-experiment review notes (kept local)
+REVIEW_codex.md

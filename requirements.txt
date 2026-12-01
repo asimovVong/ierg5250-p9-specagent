@@ -1,0 +1,8 @@
+# Tested with Python 3.13 (Anaconda) on macOS 15, Apple M3 24GB
+pandas>=2.2
+numpy>=2.0
+openai>=1.50
+matplotlib>=3.9
+psutil>=5.9
+tabulate>=0.9
+pytest>=8.0
