@@ -34,8 +34,8 @@ class LLMReply:
 
 
 class LLM:
-    def __init__(self, model: str, base_url: str = LLM_BASE_URL, max_tokens: int = 400):
-        self.client = OpenAI(base_url=base_url, api_key="lm-studio", timeout=180)
+    def __init__(self, model: str, base_url: str = LLM_BASE_URL, max_tokens: int = 400, max_retries: int = 2):
+        self.client = OpenAI(base_url=base_url, api_key="lm-studio", timeout=180, max_retries=max_retries)
         self.model = model
         self.max_tokens = max_tokens
 

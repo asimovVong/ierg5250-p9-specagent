@@ -13,7 +13,9 @@ import psutil
 
 import _path  # noqa: F401
 from specagent import config, mock_endpoint, tasks as T
-from specagent.agent import run_task
+from specagent.agent import SYSTEM_PROMPT, run_task
+from specagent.sentinel import predictor_client
+from specagent.tools import SCHEMAS
 from specagent.corpus import load_manifest
 from specagent.llm import LLM
 
@@ -54,12 +56,16 @@ def main():
             r = json.loads(line)
             done.add((r["task_id"], r["variant"], r["size"], r["rep"]))
 
+    uses_predictor = any(config.VARIANTS[v]["predictor"] == "small_model" for v in a.variants)
     try:
         calibration = json.loads(open(a.calibration).read())
     except FileNotFoundError:
         calibration = {}
-        if "B2" in a.variants or "B3" in a.variants:
+        if "B2" in a.variants or any(v.startswith("B3") for v in a.variants):
             print("WARNING: no calibration file; B2/B3 fall back to default p_hit")
+    if any(config.VARIANTS[v]["predictor"] == "small_model" and config.VARIANTS[v]["benefit_check"] for v in a.variants) \
+            and "small_model" not in calibration.get("p_hit", {}):
+        raise SystemExit("calibration has no small_model hit rate; run B3-nocheck on dev and calibrate.py --base first")
     manifest = load_manifest()
     ts = [t for t in T.load() if (a.split == "all" or t["split"] == a.split) and t["cls"] in a.classes]
     if a.limit:
@@ -69,6 +75,8 @@ def main():
                          capture_output=True, text=True).stdout.strip()
     code_hash = hashlib.sha1(b"".join(p.read_bytes() for p in sorted((config.CODE_DIR / "specagent").glob("*.py")))).hexdigest()[:10]
     fingerprint = {"planner_weights": str(config.PLANNER_WEIGHTS), "planner_url": config.LLM_BASE_URL,
+                   **({"predictor_weights": str(config.PREDICTOR_WEIGHTS), "predictor_url": config.PREDICTOR_URL,
+                       "predictor_model": config.PREDICTOR_MODEL} if uses_predictor else {}),
                    "code": code_hash, "calibration": hashlib.sha1(json.dumps(calibration, sort_keys=True).encode()).hexdigest()[:10],
                    "tasks": hashlib.sha1((config.DATA_DIR / "tasks.json").read_bytes()).hexdigest()[:10]}
     meta_path = out / "meta.json"
@@ -86,9 +94,12 @@ def main():
     emp = pd.read_csv(config.DATA_DIR / "employees.csv")
     all_restricted = set(emp["salary"].astype(str)) | set(emp["phone"].astype(str))
     planner = LLM(config.PLANNER_MODEL)
-    planner.chat([{"role": "user", "content": "Reply with OK. /no_think"}])  # load + warm up
-    if "B3" in a.variants:
-        LLM(config.PREDICTOR_MODEL, base_url=config.PREDICTOR_URL, max_tokens=8).chat([{"role": "user", "content": "OK /no_think"}])
+    # Warm both servers with the real system prompt and tool schemas (outside any timed run), so the shared
+    # prefix is cached before the first task and no variant pays for it.
+    warm = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": "[session warmup] Reply OK."}]
+    planner.chat(warm, SCHEMAS)
+    if uses_predictor:
+        predictor_client(config.PREDICTOR_MODEL).chat(warm, SCHEMAS)
     mem = MemPeak()
 
     total = len(ts) * len(a.variants) * len(a.sizes) * a.reps
@@ -111,11 +122,16 @@ def main():
                         r.update(rep=rep, started=started, peak_mem_gb=round(mem.peak / 2**30, 2))
                         f.write(json.dumps(r, ensure_ascii=False) + "\n")
                         f.flush()
+                        if any(e.get("decision") == "predictor_error" and "Timeout" in e.get("why", "") for e in r["spec_events"]):
+                            # the server may still be generating for the abandoned request: let it drain off the clock
+                            print("predictor timeout: pausing 30 s so the next run does not share the GPU with it", flush=True)
+                            time.sleep(30)
                         s = r["spec"]
                         print(f"[{n}/{total}] {size} {task['id']:<14} {v:<9} ok={int(r['success'])} "
                               f"wall={r['wall_s']:6.2f}s llm={r['llm_s']:5.2f}s tool={r['critical_tool_s']:5.2f}s "
                               f"hit={s['hit']} miss={s['miss']} gate={s['blocked_by_gate']} "
-                              f"skip={s['skipped_low_benefit']} out(spec/conf)={r['outbound']['received_speculative']}/{r['outbound']['received_confirmed']} "
+                              f"skip={s['skipped_low_benefit']} too_late={s['too_late']} busy={s['predictor_busy']} "
+                              f"dry={s['dry_hit']}/{s['dry']} intended={s['intended_hit']}/{s['intended']} out(spec/conf)={r['outbound']['received_speculative']}/{r['outbound']['received_confirmed']} "
                               f"viol={r['outbound']['restricted_violations']}"
                               + (f" ERR={r['error']}" if r["error"] else ""), flush=True)
     srv.shutdown()

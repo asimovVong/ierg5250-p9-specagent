@@ -54,7 +54,7 @@ class SpeculativeExecutor:
     def busy(self) -> bool:
         return any(not s.future.done() for s in self.all)
 
-    def submit(self, name: str, args: dict, rule: str, for_step: int) -> str:
+    def submit(self, name: str, args: dict, rule: str, for_step: int, key: str | None = None) -> str:
         with self.lock:
             if self.closed:
                 return "closed"
@@ -62,7 +62,7 @@ class SpeculativeExecutor:
                 return "skipped_busy"
             if self.current is not None:  # finished but never consumed
                 self.current.status = "miss"
-            spec = Speculation(name, args, self.key_for(name, args), rule, for_step, time.perf_counter())
+            spec = Speculation(name, args, key or self.key_for(name, args), rule, for_step, time.perf_counter())
 
             def run():
                 spec.started_at = time.perf_counter()

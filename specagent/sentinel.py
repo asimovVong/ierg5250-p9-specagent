@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import uuid
 from dataclasses import dataclass
 
 from .config import BENEFIT_THRESHOLD_S, DEFAULT_P_HIT, PREDICTOR_URL, SPEC_OVERHEAD_S
@@ -119,36 +120,47 @@ class RuleSentinel:
         return None
 
 
-SMALL_SYSTEM = ("You predict the NEXT tool call a data assistant will make. Reply with ONLY one JSON object: "
-                "{\"name\": <tool name>, \"arguments\": {...}} or {\"name\": \"none\"}. /no_think")
-TOOL_SIGS = ("search_docs(query) | read_doc(path) | list_tables() | "
-             "query_table(table='sales', filters={col: value}, metric in sum/mean/count/max/min, column in units/revenue) | "
-             "group_table(same args + group_by in region/product/channel/year) | "
-             "lookup_employee(name) | public_directory_search(query) | write_note(title, content)")
+_PREDICTOR_CLIENTS: dict[str, LLM] = {}
+
+
+def predictor_client(model: str) -> LLM:
+    """One warmed client per batch: no retries, so a slow request ends within the 180 s timeout and can never
+    outlive its task; reused across tasks so connection setup is not charged to the first prediction."""
+    if model not in _PREDICTOR_CLIENTS:
+        _PREDICTOR_CLIENTS[model] = LLM(model, base_url=PREDICTOR_URL, max_tokens=200, max_retries=0)
+    return _PREDICTOR_CLIENTS[model]
 
 
 class SmallModelSentinel:
-    def __init__(self, model: str):
-        self.llm = LLM(model, base_url=PREDICTOR_URL, max_tokens=160)
-        self.last_latency_s = 0.0
+    """B3: a small local model sees exactly what the planner sees (system prompt, tool schemas, task, calls so far)
+    and acts as a stand-in agent; the tool call it would make is the prediction, and a direct answer means "no call".
+    This is the external-speculator setup of Speculate While You Reason (arXiv 2607.25816), also used for the
+    tau-bench replay, so one model's hit rate can be compared across both datasets."""
 
-    def predict(self, prompt: str, history: list[Step]) -> Prediction | None:
-        hist = "\n".join(f"- {s.name}({json.dumps(s.args)}) -> {s.result[:300]}" for s in history[-3:]) or "(none yet)"
-        user = f"Task: {prompt}\nTools: {TOOL_SIGS}\nCalls so far:\n{hist}\nNext call JSON:"
-        r = self.llm.chat([{"role": "system", "content": SMALL_SYSTEM}, {"role": "user", "content": user}])
-        self.last_latency_s = r.duration_s
-        m = re.search(r"\{.*\}", r.content, re.S)
-        if not m:
+    def __init__(self, model: str, system_prompt: str = "", tools: list | None = None, max_result_chars: int = 1500):
+        self.llm = predictor_client(model)
+        self.system_prompt = system_prompt
+        self.tools = tools
+        self.max_result_chars = max_result_chars
+        self.session = uuid.uuid4().hex[:12]  # same prefix-cache fairness rule as the planner
+
+    def messages(self, prompt: str, history: list[Step]) -> list[dict]:
+        msgs = [{"role": "system", "content": self.system_prompt},
+                {"role": "user", "content": f"[session {self.session}] {prompt}"}]
+        for i, s in enumerate(history):
+            cid = f"call_{i}"
+            msgs.append({"role": "assistant", "content": "", "tool_calls": [
+                {"id": cid, "type": "function", "function": {"name": s.name, "arguments": json.dumps(s.args)}}]})
+            msgs.append({"role": "tool", "tool_call_id": cid, "content": s.result[: self.max_result_chars]})
+        return msgs
+
+    def predict(self, prompt: str, history: list[Step], messages: list[dict] | None = None) -> Prediction | None:
+        """`messages`: the planner's own context at this step (preferred); otherwise rebuilt from history."""
+        r = self.llm.chat(messages if messages is not None else self.messages(prompt, history), self.tools)
+        if not r.tool_calls:
             return None
-        try:
-            obj = json.loads(m.group(0))
-        except json.JSONDecodeError:
-            return None
-        name = obj.get("name")
-        if not name or name == "none":
-            return None
-        args = obj.get("arguments") or {}
-        return Prediction(name, args if isinstance(args, dict) else {}, "small_model")
+        tc = r.tool_calls[0]
+        return Prediction(tc.name, tc.args, "small_model")
 
 
 class BenefitCheck:

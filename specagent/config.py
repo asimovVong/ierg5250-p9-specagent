@@ -39,6 +39,13 @@ VARIANTS: dict[str, dict] = {
     "B2": {"speculate": True, "predictor": "rules", "benefit_check": True, "spec_gate": True},
     "B1-nogate": {"speculate": True, "predictor": "rules", "benefit_check": False, "spec_gate": False},
     "B3": {"speculate": True, "predictor": "small_model", "benefit_check": True, "spec_gate": True},
+    # B3-dry differs from B3 only in execution: the small model predicts and the gate and benefit check decide as
+    # in B3, but nothing runs; each would-be candidate is scored against the next confirmed call. B3-dry vs B0 is
+    # the cost of the predictor alone sharing the GPU with the planner.
+    "B3-dry": {"speculate": True, "predictor": "small_model", "benefit_check": True, "spec_gate": True, "execute": False},
+    # Calibration only (dev split), the small-model counterpart of B1: every gated prediction runs, so the hit rate
+    # is measured over all of them rather than only those a benefit check would keep.
+    "B3-nocheck": {"speculate": True, "predictor": "small_model", "benefit_check": False, "spec_gate": True},
 }
 
 # B2 benefit check: speculate only when p_hit * est_tool_s - overhead exceeds this.

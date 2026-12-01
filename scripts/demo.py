@@ -5,6 +5,8 @@
 """
 import argparse
 import json
+import threading
+import time
 from pathlib import Path
 
 import matplotlib
@@ -14,7 +16,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 import _path  # noqa: F401,E402
 from specagent import config, mock_endpoint, tasks as T  # noqa: E402
-from specagent.agent import run_task  # noqa: E402
+from specagent.agent import SYSTEM_PROMPT, run_task  # noqa: E402
+from specagent.tools import SCHEMAS  # noqa: E402
 from specagent.corpus import load_manifest  # noqa: E402
 from specagent.llm import LLM  # noqa: E402
 
@@ -75,6 +78,7 @@ def main():
     ap.add_argument("--size", default="XL")
     ap.add_argument("--variants", nargs="+", default=["B0", "B2"])
     ap.add_argument("--from-trace")
+    ap.add_argument("--out-dir", default=str(DEMO_DIR), help="where the timeline figure goes")
     a = ap.parse_args()
     task = next(t for t in T.load() if t["id"] == a.task)
     print(f"\nTask [{task['id']}, {task['cls']}]: {task['prompt']}\nsales table: {a.size}\n")
@@ -89,10 +93,24 @@ def main():
         calibration = json.loads((config.RESULTS_DIR / "calibration.json").read_text())
         srv, _ = mock_endpoint.start()
         planner = LLM(config.PLANNER_MODEL)
-        planner.chat([{"role": "user", "content": "Reply OK /no_think"}])
+        # Warm the shared prefix (system prompt + tool schemas) so the first variant shown is not charged for it:
+        # a plain "OK" warm-up left B0 cold after a server restart and made B2 look 1.9x faster than it is.
+        warm = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": "[session warmup] Reply OK."}]
+        planner.chat(warm, SCHEMAS)
+        planner.chat(warm, SCHEMAS)
         for v in a.variants:
-            print(f"running {v} ...", flush=True)
-            runs.append(run_task(task, v, a.size, planner=planner, manifest=load_manifest(), calibration=calibration))
+            stop = threading.Event()
+
+            def tick(v=v, t0=time.perf_counter()):  # live elapsed counter so the room sees the run progressing
+                while not stop.wait(0.5):
+                    print(f"\rrunning {v} ... {time.perf_counter() - t0:5.1f}s", end="", flush=True)
+            th = threading.Thread(target=tick, daemon=True)
+            th.start()
+            r = run_task(task, v, a.size, planner=planner, manifest=load_manifest(), calibration=calibration)
+            stop.set()
+            th.join()
+            print(f"\rrunning {v} ... done in {r['wall_s']:.1f}s   ", flush=True)
+            runs.append(r)
         srv.shutdown()
     scale = max(r["wall_s"] for r in runs)
     for r in runs:
@@ -103,8 +121,9 @@ def main():
     if len(runs) >= 2:
         print(f"B0 → {runs[-1]['variant']}: {runs[0]['wall_s'] - runs[-1]['wall_s']:+.2f}s saved "
               f"({runs[0]['wall_s'] / runs[-1]['wall_s']:.2f}×)")
-    DEMO_DIR.mkdir(exist_ok=True)
-    path = DEMO_DIR / f"timeline_{a.task}_{a.size}_{'trace' if a.from_trace else 'live'}.png"
+    out_dir = Path(a.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"timeline_{a.task}_{a.size}_{'trace' if a.from_trace else 'live'}.png"
     plot(runs, path, f"{task['id']} on {a.size}: {task['prompt'][:70]}…")
     print("timeline figure ->", path)
 

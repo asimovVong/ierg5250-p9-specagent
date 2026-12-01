@@ -49,6 +49,30 @@ The planner weights are official Qwen3-8B-MLX-4bit from ModelScope, sha256-verif
 - B2's hit rates and tool-time estimates are calibrated on the dev split and frozen before the test split runs.
 - Latency is compared only on pairs where both answers are correct. Failures are reported separately.
 
+## Phase 2 (small-model predictor, public benchmark, ceiling)
+
+Variants: `B3` replaces B2's rules with Qwen3-1.7B acting as a stand-in agent (it sees exactly the planner's
+messages and tool schemas; the call it would make is the guess); `B3-dry` predicts but never executes, so B3-dry
+vs B0 is the predictor's own cost; `B3-nocheck` (dev only) calibrates the small model's hit rate. Every speculating
+variant also logs "intended candidates" (guesses that pass the gate and benefit check), settled exactly like the
+executor, so hit rates are comparable whether or not the executor was free.
+
+```
+scripts/run_phase2.sh          B0/B2/B3/B3-dry x 24 test tasks x XL x 3 reps; demo task pick + recording; tau-bench replays
+scripts/replay_taubench.py     Hit@1 on public tau-bench trajectories (truncate before each call, model acts as the agent)
+scripts/analyze_phase2.py      paired savings with task-cluster bootstrap CIs, Wilcoxon on task means, contention fit
+scripts/analyze_ceiling.py     oracle ceiling sum(min(tool time, issuing decode)) vs measured savings
+scripts/analyze_taubench.py    Hit@1 with trajectory-bootstrap CIs, gate mix, on-device projection
+scripts/bench_backtoback.py    the same step-1 request sent 0-3 s after step 0 (back-to-back slowdown)
+scripts/serve_insert_first.py  mlx_lm.server storing its prompt cache before replying (runtime patch, package untouched)
+scripts/serve_instrumented.py  mlx_lm.server with timing probes on the generation thread
+scripts/record_demo.py         renders a real demo run to a 2560x1440 video from its timestamped output
+```
+
+tau-bench data are not in this repo: download `historical_trajectories/gpt-4o-{airline,retail}.json` and
+`tau_bench/envs/{airline,retail}/tools/*.py` from https://github.com/sierra-research/tau-bench (MIT) into
+`<data>/trajectories/` and `<data>/tools/<domain>/`; tool schemas are read with `ast`, no tau-bench code runs.
+
 ## AI use
 
 Most of this code was written with AI coding assistants (Claude Code and Codex) under the group's direction. We acknowledge this under the course's AI-use policy (Approach 3).

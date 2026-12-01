@@ -2,6 +2,7 @@
 import argparse
 import json
 import statistics
+from pathlib import Path
 from collections import defaultdict
 
 import _path  # noqa: F401
@@ -11,16 +12,22 @@ from specagent import config
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("runs", nargs="+", help="run directories with traces.jsonl (dev split)")
+    ap.add_argument("--base", help="existing calibration to extend: keeps its tool times and adds hit rates for new rules")
+    ap.add_argument("--out", default=str(config.RESULTS_DIR / "calibration.json"))
     a = ap.parse_args()
     hits, tries = defaultdict(int), defaultdict(int)
     durs = defaultdict(lambda: defaultdict(list))
     n = 0
+    variants_seen = set()
     for d in a.runs:
         for line in open(f"{d}/traces.jsonl"):
             r = json.loads(line)
             if r["split"] != "dev":
                 continue
+            if r["variant"].startswith("B3") and r["variant"] != "B3-nocheck":
+                continue  # small-model hit rate only from unfiltered runs (no benefit check in the sample)
             n += 1
+            variants_seen.add(r["variant"])
             for s in r["specs"]:
                 tries[s["rule"]] += 1
                 hits[s["rule"]] += s["status"] == "hit"
@@ -50,7 +57,17 @@ def main():
                 tool_s[size][table_tool] = round(ref_s * rows / config.SALES_SIZES[ref_size], 4)
     out = {"from_runs": a.runs, "dev_runs": n, "p_hit": p_hit, "tries": dict(tries), "tool_s": tool_s,
            "threshold_s": config.BENEFIT_THRESHOLD_S, "overhead_s": config.SPEC_OVERHEAD_S}
-    path = config.RESULTS_DIR / "calibration.json"
+    if a.base:  # e.g. phase 2: rules keep their frozen phase-1 numbers, the small model gets its own hit rate
+        base = json.loads(open(a.base).read())
+        new_rules = {k: v for k, v in p_hit.items() if k not in base["p_hit"]}
+        if not new_rules:
+            raise SystemExit("no new rule had any speculative attempt in these runs; nothing to extend")
+        if any(r.startswith("B3") for r in variants_seen) and "small_model" not in new_rules:
+            raise SystemExit("B3-nocheck runs given but the small model made no speculative attempt; refusing")
+        out = dict(base, p_hit={**base["p_hit"], **new_rules},
+                   tries={**base.get("tries", {}), **{k: tries[k] for k in new_rules}},
+                   extended_from=a.base, extension_runs=a.runs, extension_dev_runs=n)
+    path = Path(a.out)
     path.write_text(json.dumps(out, indent=1))
     print(json.dumps(out, indent=1))
     print("frozen ->", path)
