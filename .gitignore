@@ -5,3 +5,7 @@ __pycache__/
 
 # internal pre-experiment review notes (kept local)
 REVIEW_codex.md
+
+# demo data written by scripts/demo_split.py (regenerate from traces or a live run)
+demo_ui/live.json
+demo_ui/data_*.js
