@@ -28,6 +28,7 @@ Agent time = planner calls + tool waits on the critical path.
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 import threading
@@ -328,6 +329,7 @@ def main():
                        "user_model": a.user_model, "user_live": user.live, "user_live_s": round(user.live_s, 3),
                        "user_cached": user.hits, "user_tokens_in": user.tok_in, "user_tokens_out": user.tok_out,
                        "same_as_record": (res["actions"] == record.get(ti)) if a.mode == "timed" else None,
+                       "predictor_lean": bool(os.environ.get("PRED_LEAN")) if v == "small" else None,
                        "n_steps": len(st), "read_calls": sum(1 for s in st if s["call"][0] in READ_IO),
                        "spec_hits": sum(1 for s in st if s.get("spec") == "hit"),
                        "spec_misses": sum(1 for s in st if s.get("spec") == "miss"),

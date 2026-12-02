@@ -3,6 +3,8 @@
 # the four variants with the recorded customer, so results arrive chunk by chunk. Resumable; failed runs are retried.
 # Servers restart before every recorded task and every timed run: with both models loaded, MLX's buffer cache grew over
 # a few long conversations until Metal ran out of memory, and a fresh server also gives every timed run the same start.
+# The 1.7B is loaded only for its own variant: on the longest conversations even an idle second model tipped the 8B
+# over macOS's 16 GB GPU limit.
 # The customer is gpt-4o as in tau-bench: only the record pass calls it, with the key injected by the shared launcher.
 #   N=20 REPS=2 scripts/run_tau_e2e.sh      (USER_MODEL=local: the 8B plays the customer, no key needed;
 #                                            VARIANTS="none rules oracle" skips the same-GPU 1.7B predictor)
@@ -28,7 +30,7 @@ for s in $(seq 0 $CH $((N - 1))); do
   for rep in $(seq 0 $((REPS - 1))); do
     for t in $(seq $s $((e - 1))); do
       k=$((t % ${#VS})); for v in ${VS[@]:$k} ${VS[@]:0:$k}; do  # rotate the order per task
-        fresh both
+        if [[ $v == small ]]; then fresh both; else fresh planner; fi
         $PY scripts/tau_e2e.py timed --src $SRC --dir $D --tasks $t $((t + 1)) --rep-start $rep --reps 1 --variants $v \
           >> $D/timed.log 2>&1 || note "tau e2e: timed task $t $v rep $rep FAILED"
       done
