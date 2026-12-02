@@ -2,13 +2,15 @@
 speculative execution of read-only tools.
 
 The official tau-bench code supplies the database, tool implementations, tasks and success check
-(`calculate_reward`); its user-simulator prompt is reused verbatim, run by the local 8B at temperature 0.
+(`calculate_reward`); its user-simulator prompt is reused verbatim at temperature 0, run by gpt-4o as in tau-bench
+(--user-model gpt-4o, key from the environment, record pass only) or by the local 8B (--user-model local).
 
 Two passes, so that every variant sees the same customer:
   record  the customer is generated live; each reply is cached under a hash of the customer's own history, and
           each planner call is cached under a hash of the agent's messages (the oracle's answer key)
   timed   customer replies come from the cache after a fixed typing pause (GPU idle, excluded from agent time);
-          a cache miss means the conversation diverged: the reply is generated live and the run is flagged
+          a cache miss means the conversation diverged: the run is flagged (and stops if the
+          customer model needs a key the timed pass does not have)
 Read-only I/O tools get an injected latency standing in for a real backend: record lookups (user, reservation,
 airport list) 1 s as an internal database, flight searches 5 s as an external inventory system. Only these are ever
 speculated; a result is reused only if tool name and arguments match exactly. Variants:
@@ -52,9 +54,9 @@ def key(name, args):
 class User:
     """tau-bench's LLM customer (same prompt), replies cached by the customer's own history."""
 
-    def __init__(self, client, build_prompt, cache, delay):
-        self.client, self.build_prompt, self.cache, self.delay = client, build_prompt, cache, delay
-        self.messages, self.live, self.live_s, self.hits = [], 0, 0.0, 0
+    def __init__(self, client, model, build_prompt, cache, delay):
+        self.client, self.model, self.build_prompt, self.cache, self.delay = client, model, build_prompt, cache, delay
+        self.messages, self.live, self.live_s, self.hits, self.tok_in, self.tok_out = [], 0, 0.0, 0, 0, 0
 
     def _next(self):
         k = h(self.messages)
@@ -64,10 +66,12 @@ class User:
             time.sleep(self.delay)
         else:
             t = time.perf_counter()
-            r = self.client.chat.completions.create(model="default_model", messages=self.messages, temperature=0,
-                                                    max_tokens=200)
+            r = self.client().chat.completions.create(model=self.model, messages=self.messages, temperature=0,
+                                                      max_tokens=200)
             self.live_s += time.perf_counter() - t
             self.live += 1
+            if r.usage:
+                self.tok_in, self.tok_out = self.tok_in + r.usage.prompt_tokens, self.tok_out + r.usage.completion_tokens
             msg = self.cache[k] = r.choices[0].message.content or ""
         self.messages.append({"role": "assistant", "content": msg})
         return msg
@@ -254,7 +258,8 @@ def main():
     ap.add_argument("--user-delay", type=float, default=2.0, help="customer typing pause in timed runs (GPU idle)")
     ap.add_argument("--planner-url", default="http://127.0.0.1:8080/v1")
     ap.add_argument("--predictor-url", default="http://127.0.0.1:8081/v1")
-    ap.add_argument("--max-steps", type=int, default=40)
+    ap.add_argument("--max-steps", type=int, default=30, help="tau-bench's own limit")
+    ap.add_argument("--user-model", default="gpt-4o", help="'local' = the planner server")
     a = ap.parse_args()
     sys.path.insert(0, a.src)
     import tau_bench.envs.base as base
@@ -267,7 +272,12 @@ def main():
     cache_f, oracle_f = d / "user_cache.json", d / "oracle_plans.json"
     cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
     oracle = json.loads(oracle_f.read_text()) if oracle_f.exists() else {}
-    user = User(planner, lambda ins: LLMUserSimulationEnv.build_system_prompt(None, ins), cache,
+    if a.user_model == "local":
+        user_client, user_model = (lambda: planner), "default_model"
+    else:  # created on first live reply, so timed runs (all replies cached) need no key
+        cloud = {}
+        user_client, user_model = (lambda: cloud.setdefault("c", OpenAI(timeout=120, max_retries=3))), a.user_model
+    user = User(user_client, user_model, lambda ins: LLMUserSimulationEnv.build_system_prompt(None, ins), cache,
                 0.0 if a.mode == "record" else a.user_delay)
     base.load_user = lambda *args, **kw: user
     from tau_bench.envs.airline.env import MockAirlineDomainEnv
@@ -300,7 +310,7 @@ def main():
             for v in vs:
                 if (ti, v, rep) in done_keys:
                     continue
-                user.live, user.live_s, user.hits = 0, 0.0, 0
+                user.live, user.live_s, user.hits, user.tok_in, user.tok_out = 0, 0.0, 0, 0, 0
                 t0 = time.perf_counter()
                 res = run_task(a, env, user, planner, predictor, tools, ti, "none" if v == "record" else v, oracle)
                 wall = time.perf_counter() - t0
@@ -314,7 +324,8 @@ def main():
                        "agent_s": round(sum(s["planner_s"] + s["tool_wait_s"] for s in st), 3),
                        "planner_s": round(sum(s["planner_s"] for s in st), 3),
                        "tool_wait_s": round(sum(s["tool_wait_s"] for s in st), 3), "wall_s": round(wall, 3),
-                       "user_live": user.live, "user_live_s": round(user.live_s, 3), "user_cached": user.hits,
+                       "user_model": a.user_model, "user_live": user.live, "user_live_s": round(user.live_s, 3),
+                       "user_cached": user.hits, "user_tokens_in": user.tok_in, "user_tokens_out": user.tok_out,
                        "same_as_record": (res["actions"] == record.get(ti)) if a.mode == "timed" else None,
                        "n_steps": len(st), "read_calls": sum(1 for s in st if s["call"][0] in READ_IO),
                        "spec_hits": sum(1 for s in st if s.get("spec") == "hit"),
