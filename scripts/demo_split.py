@@ -209,7 +209,10 @@ def live(a, task):
     write_js({**live.state, "mode_note": "REPLAY · the live run, real speed",
               "note": f"Live run {stamp}; this pair saved {d:.2f} s. Single runs vary; the slides use the median over 3 runs."},
              UI / "data_last_live.js")
-    input("page stays up; press Enter to stop the local server ")
+    try:
+        input("page stays up; press Enter to stop the local server ")
+    except EOFError:  # started without a terminal: keep the page up for a while instead
+        time.sleep(a.keep)
     srv.shutdown()
 
 
@@ -236,9 +239,10 @@ def main():
     ap.add_argument("--from-trace")
     ap.add_argument("--rep", type=int, default=0)
     ap.add_argument("--live", action="store_true")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, default=8790, help="page server; 8765 is the mock external endpoint")
     ap.add_argument("--pause", type=float, default=2.0, help="seconds between the two live runs")
     ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--keep", type=float, default=600, help="seconds the page stays up without a terminal")
     ap.add_argument("--out-dir", default=str(config.PROJECT_DIR / "09_第二阶段" / "07_Demo_v2" / "分屏演示"))
     ap.add_argument("--video")
     ap.add_argument("--data", default="data_replay.js", help="replay data file in demo_ui/ for --video")
