@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speculation demo</title>
+<style>
+:root {
+  --bg: #0b0b0c; --panel: #141416; --chrome: #212125; --line: #2c2c31;
+  --text: #ebe9e6; --dim: #8d8d93; --faint: #5d5d63;
+  --think: #d97757; --wait: #f06a6a; --spec: #3ecf8e; --ok: #3ecf8e; --prompt: #25252a;
+  --mono: "SF Mono", ui-monospace, Menlo, Monaco, "JetBrains Mono", monospace;
+}
+* { box-sizing: border-box; }
+html { font-size: clamp(13px, 1.02vw, 22px); }
+body { margin: 0; height: 100vh; background: var(--bg); color: var(--text); font-family: var(--mono);
+  display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; }
+header { display: flex; align-items: baseline; justify-content: space-between; padding: 0.9rem 1.4rem 0.5rem; }
+.brand { font-size: 1.15rem; font-weight: 600; letter-spacing: 0.01em; }
+.brand .dim { font-weight: 400; font-size: 0.85rem; }
+.mode { font-size: 0.8rem; color: var(--dim); white-space: nowrap; }
+.mode.live { color: var(--wait); }
+main { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; padding: 0.4rem 1.4rem; min-height: 0; }
+.term { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: grid;
+  grid-template-rows: auto 1fr auto; min-height: 0; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
+.term.spec { border-color: #24563f; }
+.chrome { display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 0.9rem; background: var(--chrome);
+  border-bottom: 1px solid var(--line); font-size: 0.82rem; color: var(--dim); }
+.dots { display: flex; gap: 0.42rem; }
+.dots i { width: 0.72rem; height: 0.72rem; border-radius: 50%; background: #ff5f57; display: block; }
+.dots i:nth-child(2) { background: #febc2e; } .dots i:nth-child(3) { background: #28c840; }
+.chrome .title { flex: 1; color: var(--text); }
+.chrome .title b { color: var(--spec); font-weight: 600; }
+.chrome .clock { font-variant-numeric: tabular-nums; color: var(--text); font-size: 0.95rem; }
+.body { padding: 1.1rem 1.3rem; overflow: hidden; line-height: 1.6; font-size: 1.12rem; }
+.prompt { background: var(--prompt); padding: 0.55rem 0.8rem; border-radius: 6px; margin-bottom: 1.1rem; }
+.prompt .gt { color: var(--dim); margin-right: 0.6rem; }
+.block { margin-bottom: 1rem; }
+.line { display: flex; gap: 0.7rem; align-items: baseline; }
+.bul { flex: none; }
+.bul.ok { color: var(--ok); } .bul.run { color: var(--wait); animation: blink 1s steps(2, start) infinite; }
+.bul.ans { color: var(--text); } .bul.sp { color: var(--spec); }
+@keyframes blink { to { visibility: hidden; } }
+.tool { font-weight: 700; }
+.args { color: var(--dim); word-break: break-word; }
+.sub { display: flex; gap: 0.7rem; margin-left: 1.55rem; color: var(--dim); }
+.sub .elbow { flex: none; color: var(--faint); }
+.spin { color: var(--think); }
+.waitc { color: var(--wait); font-weight: 600; }
+.specc { color: var(--spec); font-weight: 600; }
+.okc { color: var(--ok); font-weight: 600; }
+.big { font-size: 1.08rem; }
+.res { display: flex; flex-wrap: wrap; column-gap: 1.1rem; }
+.res span { white-space: nowrap; }
+.sub > span:last-child { min-width: 0; }
+.res b { color: var(--ok); }
+.meanwhile { border-left: 3px solid var(--spec); padding: 0.35rem 0 0.35rem 0.8rem; margin: 0.2rem 0 1rem 1.55rem;
+  background: rgba(62, 207, 142, 0.06); border-radius: 0 6px 6px 0; }
+.meanwhile .note { color: var(--dim); font-size: 0.86rem; }
+.idle { color: var(--faint); font-style: italic; }
+.statusbar { display: flex; justify-content: space-between; padding: 0.5rem 1rem; border-top: 1px solid var(--line);
+  font-size: 0.85rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.statusbar .state.think { color: var(--think); } .statusbar .state.wait { color: var(--wait); }
+.statusbar .state.done { color: var(--ok); } .statusbar .waited { color: var(--text); }
+.statusbar .waited.bad { color: var(--wait); }
+footer { padding: 0.6rem 1.4rem 0.9rem; }
+.tl { position: relative; }
+.row { display: grid; grid-template-columns: 12rem 1fr 7.5rem; align-items: center; height: 3.3rem; }
+.row .lab { font-size: 0.95rem; color: var(--dim); }
+.row .lab b { color: var(--text); font-weight: 600; }
+.track { position: relative; height: 100%; }
+.seg { position: absolute; border-radius: 4px; overflow: hidden; white-space: nowrap; font-size: 0.72rem;
+  line-height: 1.6rem; padding-left: 0.45rem; font-weight: 600; }
+.seg.think { background: var(--think); color: #2a140c; top: 0.25rem; height: 1.6rem; }
+.seg.wait { background: repeating-linear-gradient(135deg, #e5484d 0 9px, #b9343c 9px 18px); color: #fff; top: 0.25rem; height: 1.6rem; }
+.seg.spec { background: var(--spec); color: #06291a; top: 2.0rem; height: 1.05rem; line-height: 1.05rem; font-size: 0.62rem; }
+.row .end { font-size: 1.05rem; padding-left: 0.8rem; font-variant-numeric: tabular-nums; }
+.axis { position: relative; height: 1.3rem; margin-left: 12rem; margin-right: 7.5rem; border-top: 1px solid var(--line); }
+.axis span { position: absolute; top: 0.15rem; transform: translateX(-50%); font-size: 0.7rem; color: var(--faint); }
+.playhead { position: absolute; top: 0; bottom: 1.3rem; width: 2px; background: rgba(255,255,255,0.55); }
+.legend { display: flex; gap: 1.6rem; font-size: 0.78rem; color: var(--dim); margin-top: 0.3rem; margin-left: 12rem; }
+.legend i.w { background: repeating-linear-gradient(135deg, #e5484d 0 4px, #b9343c 4px 8px) !important; }
+.legend i { display: inline-block; width: 0.9rem; height: 0.6rem; border-radius: 2px; margin-right: 0.45rem; vertical-align: middle; }
+.footnote { font-size: 0.7rem; color: var(--faint); margin-top: 0.35rem; margin-left: 12rem; }
+.banner { position: fixed; left: 50%; top: 57%; transform: translateX(-50%) translateY(0.6rem); opacity: 0;
+  background: #10231b; border: 1px solid #2f7a57; border-radius: 12px; padding: 0.85rem 1.6rem; text-align: center;
+  transition: opacity 0.5s, transform 0.5s; box-shadow: 0 14px 50px rgba(0,0,0,0.6); max-width: 70vw; }
+.banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.banner .h { font-size: 1.45rem; font-weight: 700; color: var(--ok); }
+.banner .s { font-size: 0.9rem; color: var(--text); margin-top: 0.3rem; }
+.hint { position: fixed; right: 1.4rem; bottom: 0.4rem; font-size: 0.65rem; color: var(--faint); }
+body.static .hint { display: none; }
+body.static * { transition: none !important; animation: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Same question, same local model — without vs with speculative tool execution
+    <div class="dim" id="setup"></div></div>
+  <div class="mode" id="mode"></div>
+</header>
+<main>
+  <section class="term" id="paneL">
+    <div class="chrome"><span class="dots"><i></i><i></i><i></i></span>
+      <span class="title">agent — without speculation</span><span class="clock" id="clockL"></span></div>
+    <div class="body" id="bodyL"></div>
+    <div class="statusbar" id="statusL"></div>
+  </section>
+  <section class="term spec" id="paneR">
+    <div class="chrome"><span class="dots"><i></i><i></i><i></i></span>
+      <span class="title">agent — <b>with speculation</b></span><span class="clock" id="clockR"></span></div>
+    <div class="body" id="bodyR"></div>
+    <div class="statusbar" id="statusR"></div>
+  </section>
+</main>
+<footer>
+  <div class="tl" id="tl"></div>
+  <div class="legend"><span><i style="background:var(--think)"></i>model thinking</span>
+    <span><i class="w"></i>agent waiting for a tool (model idle)</span>
+    <span><i style="background:var(--spec)"></i>tool pre-running in the background</span></div>
+  <div class="footnote" id="footnote"></div>
+</footer>
+<div class="banner" id="banner"></div>
+<div class="hint">space pause · R restart · ←/→ seek</div>
+<script>
+"use strict";
+const qs = new URLSearchParams(location.search);
+const LIVE = qs.has("live"), STATIC = qs.has("t");
+const SPEED = parseFloat(qs.get("speed") || "1"), LEAD = 1.2, TAIL = 5;
+if (STATIC) document.body.classList.add("static");
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sec = (s) => `${Math.max(0, s).toFixed(1)}s`;
+const GLYPHS = ["✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳"];
+const glyph = (t) => GLYPHS[Math.floor(Math.max(0, t) * 6) % GLYPHS.length];
+
+let D = null;   // {task, setup, note, rows_note, runs: {B0, B2}}
+
+function fmtVal(v) {
+  if (v && typeof v === "object" && !Array.isArray(v))
+    return "{" + Object.entries(v).map(([k, x]) => `${k}: ${fmtVal(x)}`).join(", ") + "}";
+  return typeof v === "string" ? `"${v}"` : String(v);
+}
+const fmtArgs = (a) => Object.entries(a || {}).map(([k, v]) => `${k}: ${esc(fmtVal(v))}`).join(", ");
+
+function resultHTML(text) {
+  let obj; try { obj = JSON.parse(text); } catch (e) { return esc(String(text).slice(0, 160)); }
+  const ent = Object.entries(obj);
+  const money = (x) => typeof x === "number" && x > 1e5 ? `$${(x / 1e6).toFixed(1)}M` : esc(String(x));
+  return `<span class="res">${ent.map(([k, x], i) => i === 0 ? `<span><b>${esc(k)} ${money(x)}</b></span>`
+    : `<span>${esc(k)} ${money(x)}</span>`).join("")}</span>`;
+}
+const sub = (html) => `<div class="sub"><span class="elbow">⎿</span><span>${html}</span></div>`;
+const canon = (v) => v && typeof v === "object" && !Array.isArray(v)
+  ? "{" + Object.keys(v).sort().map((k) => `${k}:${canon(v[k])}`).join(",") + "}" : String(v).toLowerCase();
+const sameCall = (a, b) => a.name === b.name && canon(a.args) === canon(b.args);
+
+function specFor(run, c) { return (run.specs || []).find((s) => sameCall(s, c)); }
+
+// Everything a pane shows at time t, derived from the run record alone (so replay, live and video frames agree).
+function paneState(run, t) {
+  const html = [], segs = [];
+  let state = "idle", waited = 0, done = false;
+  const steps = run.steps || [];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (t < s.llm_start) break;
+    const thinking = s.llm_end == null || t < s.llm_end;
+    segs.push(["think", s.llm_start, thinking ? t : s.llm_end]);
+    if (thinking) {
+      const frac = s.llm_end ? (t - s.llm_start) / (s.llm_end - s.llm_start) : 0;
+      const tok = s.tokens && s.llm_end ? ` · ↓ ${Math.max(1, Math.round(s.tokens * Math.min(1, frac)))} tokens` : "";
+      html.push(`<div class="block line"><span class="spin big">${glyph(t)} Thinking… (${sec(t - s.llm_start)}${tok})</span></div>`);
+      state = "think";
+      break;
+    }
+    if (!s.calls || !s.calls.length) {   // final answer
+      done = run.final != null;
+      html.push(`<div class="block"><div class="line"><span class="bul ans">●</span><span class="big">${esc(run.final || "")}</span></div>` +
+        sub(run.success ? `<span class="okc">✓ correct</span> · finished in ${sec(run.wall_s ?? s.llm_end)}`
+                        : `<span class="waitc">✗ wrong</span> · finished in ${sec(run.wall_s ?? s.llm_end)}`) + `</div>`);
+      state = "done";
+      break;
+    }
+    for (const c of s.calls) {
+      const t0 = c.t_start ?? s.llm_end, t1 = c.t_end;
+      const fin = t1 != null && t >= t1;
+      const sp = c.source === "spec_hit" || (!c.source && specFor(run, c));
+      const w = (fin ? t1 : t) - t0;
+      waited += Math.max(0, w);
+      if (w > 0.02 || !fin) segs.push(["wait", t0, fin ? t1 : t]);
+      let h = `<div class="block"><div class="line"><span class="bul ${fin ? "ok" : "run"}">●</span>` +
+        `<span><span class="tool">${esc(c.name)}</span><span class="args">(${fmtArgs(c.args)})</span></span></div>`;
+      if (sp) {
+        const ss = c.spec_start ?? specFor(run, c)?.start ?? 0;
+        h += fin ? sub(`<span class="specc">⚡ Reused the result pre-run since ${sec(ss)}</span> · waited only ${sec(t1 - t0)}`)
+                 : sub(`<span class="specc">⚡ Already pre-running since ${sec(ss)}</span> · waiting ${sec(t - t0)}…`);
+      } else {
+        h += fin ? sub(`Done in ${sec(t1 - t0)}`)
+                 : sub(`<span class="waitc">${glyph(t)} Running… ${sec(t - t0)}</span> · ${esc(D?.rows_note || "")} · model idle`);
+      }
+      if (fin && c.result) h += sub(resultHTML(c.result));
+      html.push(h + `</div>`);
+      if (!fin) { state = "wait"; break; }
+    }
+    if (state === "wait") break;
+  }
+  // speculative runs that the agent has not asked for yet: shown as a background job under the spinner
+  for (const sp of run.specs || []) {
+    if (sp.start == null || t < sp.start) continue;
+    const end = sp.end ?? null;
+    segs.push(["spec", sp.start, end != null && t >= end ? end : t]);
+    const claimed = steps.some((s) => (s.calls || []).some((c) => sameCall(c, sp) && t >= (c.t_start ?? s.llm_end ?? 1e9)));
+    if (claimed) continue;
+    const running = end == null || t < end;
+    html.push(`<div class="meanwhile"><div><span class="specc">⚡ Meanwhile: ${running ? `${glyph(t)} pre-running` : "pre-run finished"}</span> ` +
+      `<span class="tool">${esc(sp.name)}</span><span class="args">(${fmtArgs(sp.args)})</span> · ${running ? sec(t - sp.start) : `done in ${sec(end - sp.start)}, result held`}</div>` +
+      `<div class="note">predicted from the question by a rule · read-only, so safe to run early · result kept private until the agent asks for exactly this call</div></div>`);
+    if (state === "think") state = "think+spec";
+  }
+  return { html: html.join(""), segs, state, waited, done };
+}
+
+const STATE_TXT = { idle: ["", ""], think: ["think", "model thinking"], "think+spec": ["think", "model thinking · tool pre-running"],
+  wait: ["wait", "waiting for tool — model idle"], done: ["done", "done"] };
+
+function renderPane(side, run, t, waitingMsg) {
+  const body = $("body" + side), status = $("status" + side), clock = $("clock" + side);
+  const q = D?.task?.prompt || "";
+  if (!run) {
+    body.innerHTML = q ? `<div class="prompt"><span class="gt">›</span>${esc(q)}</div><div class="idle">${esc(waitingMsg || "")}</div>` : "";
+    status.innerHTML = ""; clock.textContent = ""; return null;
+  }
+  const st = paneState(run, Math.max(0, t));
+  body.innerHTML = `<div class="prompt"><span class="gt">›</span>${esc(q)}</div>` + (t >= 0 ? st.html : "");
+  const [cls, txt] = STATE_TXT[st.state] || ["", ""];
+  status.innerHTML = `<span class="state ${cls}">${t >= 0 ? txt : "ready"}</span>` +
+    `<span>elapsed <span class="waited">${sec(Math.min(Math.max(t, 0), run.wall_s ?? 1e9))}</span> · agent waited on tools ` +
+    `<span class="waited ${st.waited > 0.3 ? "bad" : ""}">${sec(st.waited)}</span></span>`;
+  clock.textContent = sec(Math.min(Math.max(t, 0), run.wall_s ?? 1e9));
+  return st;
+}
+
+const SEGTXT = { think: "thinking", wait: "waiting", spec: "pre-running the query" };
+function renderTimeline(rows, scale, tHead) {
+  const pct = (x) => `${(100 * x / scale).toFixed(3)}%`;
+  let h = "";
+  for (const r of rows) {
+    const segs = r.st ? r.st.segs : [];
+    h += `<div class="row"><div class="lab">${r.label}</div><div class="track">` +
+      segs.filter(([, a, b]) => b > a).map(([k, a, b]) => `<div class="seg ${k}" style="left:${pct(a)};width:${pct(b - a)}">` +
+        `${(b - a) / scale > 0.07 ? `${SEGTXT[k]} ${sec(b - a)}` : ""}</div>`).join("") +
+      `</div><div class="end">${r.st && r.st.done ? `<b>${sec(r.run.wall_s)}</b>` : ""}</div></div>`;
+  }
+  const step = scale > 30 ? 5 : 2;
+  let ax = "";
+  for (let x = 0; x <= scale + 1e-6; x += step) ax += `<span style="left:${pct(x)}">${x}s</span>`;
+  h += `<div class="axis">${ax}</div>`;
+  if (tHead != null && tHead >= 0) h += `<div class="playhead" style="left:calc(12rem + (100% - 19.5rem) * ${Math.min(tHead, scale) / scale})"></div>`;
+  $("tl").innerHTML = h;
+}
+
+function showBanner(b0, b2) {
+  const ban = $("banner");
+  if (!(b0 && b2 && b0.final != null && b2.final != null)) { ban.classList.remove("show"); return; }
+  const d = b0.wall_s - b2.wall_s, pc = 100 * d / b0.wall_s;
+  const same = b0.success && b2.success;
+  const w0 = b0.steps.flatMap((s) => s.calls || []).reduce((a, c) => a + (c.t_end - (c.t_start ?? 0)), 0);
+  const w2 = b2.steps.flatMap((s) => s.calls || []).reduce((a, c) => a + (c.t_end - (c.t_start ?? 0)), 0);
+  ban.innerHTML = `<div class="h">${same ? "Same correct answer" : "Answers"} · ${d >= 0 ? `${d.toFixed(2)} s faster (−${pc.toFixed(0)}%)` : `${(-d).toFixed(2)} s slower`}</div>` +
+    `<div class="s">Waiting for the tool: ${w0.toFixed(1)} s → ${w2.toFixed(1)} s — the ${esc(D?.rows_note || "")} query ran while the model was still thinking</div>`;
+  ban.classList.add("show");
+}
+
+function frame(t) {
+  const b0 = D.runs.B0, b2 = D.runs.B2;
+  const scale = Math.max(b0?.wall_s || 0, b2?.wall_s || 0, 10) * 1.04;
+  const s0 = renderPane("L", b0, t), s2 = renderPane("R", b2, t);
+  renderTimeline([{ label: "<b>without</b> speculation", run: b0, st: s0 }, { label: "<b>with</b> speculation", run: b2, st: s2 }], scale,
+    t > Math.max(b0.wall_s, b2.wall_s) + 0.2 ? null : t);
+  if (t >= Math.max(b0.wall_s, b2.wall_s) + 0.4) showBanner(b0, b2); else $("banner").classList.remove("show");
+}
+
+function setup() {
+  $("setup").textContent = D.setup || "";
+  $("footnote").textContent = D.note || "";
+}
+
+// ---------- replay ----------
+let t0 = null, paused = false, offset = -LEAD;
+function tick(now) {
+  if (t0 == null) t0 = now;
+  const t = paused ? offset : offset + (now - t0) / 1000 * SPEED;
+  frame(t);
+  const end = Math.max(D.runs.B0.wall_s, D.runs.B2.wall_s) + TAIL;
+  if (t < end || paused) requestAnimationFrame(tick);
+}
+function restart(from = -LEAD) { offset = from; t0 = null; paused = false; requestAnimationFrame(tick); }
+document.addEventListener("keydown", (e) => {
+  if (LIVE && !D?.replaying) return;
+  const cur = paused ? offset : offset + (performance.now() - (t0 ?? performance.now())) / 1000 * SPEED;
+  if (e.key === " ") { e.preventDefault(); if (paused) restart(cur); else { offset = cur; paused = true; } }
+  else if (e.key === "r" || e.key === "R") restart();
+  else if (e.key === "ArrowRight") restart(cur + 1);
+  else if (e.key === "ArrowLeft") restart(Math.max(-LEAD, cur - 1));
+});
+
+// ---------- live: poll the run written by demo_split.py --live, then replay both from t = 0 ----------
+async function poll() {
+  let L;
+  try { L = await (await fetch("live.json", { cache: "no-store" })).json(); } catch (e) { setTimeout(poll, 300); return; }
+  const got = performance.now();
+  D = { task: L.task, setup: L.setup, note: L.note, rows_note: L.rows_note, runs: L.runs };
+  setup();
+  if (L.status === "done") {
+    $("mode").textContent = "LIVE run finished — replaying both from t = 0";
+    $("mode").className = "mode";
+    setTimeout(() => { D.replaying = true; restart(); }, 1500);
+    return;
+  }
+  $("mode").textContent = `● LIVE · ${L.message || ""}`;
+  $("mode").className = "mode live";
+  const live = (side, key, other) => {
+    const run = L.runs[key];
+    if (!run) return renderPane(side, null, 0, L.status === "warming" ? "warming up the model…" :
+      `waiting — runs after the ${other} agent finishes (running both at once would make them share the GPU)`);
+    const t = run.done ? run.wall_s : run.now;
+    return renderPane(side, run, t);
+  };
+  (function anim() {   // smooth clocks between polls
+    const dt = (performance.now() - got) / 1000;
+    for (const k of ["B0", "B2"]) if (L.runs[k] && !L.runs[k].done) L.runs[k].now = (L.runs[k].now0 ?? (L.runs[k].now0 = L.runs[k].now)) + dt;
+    const s0 = live("L", "B0", "left"), s2 = live("R", "B2", "left");
+    const scale = Math.max(L.runs.B0?.wall_s || L.runs.B0?.now || 0, L.runs.B2?.wall_s || L.runs.B2?.now || 0, 15) * 1.04;
+    renderTimeline([{ label: "<b>without</b> speculation", run: L.runs.B0, st: s0 }, { label: "<b>with</b> speculation", run: L.runs.B2, st: s2 }], scale, null);
+    if (performance.now() - got < 260) requestAnimationFrame(anim);
+  })();
+  setTimeout(poll, 250);
+}
+
+function start() {
+  D = window.DEMO;
+  if (!D) { document.body.innerHTML = "<p style='padding:2rem'>No data: run scripts/demo_split.py first.</p>"; return; }
+  setup();
+  $("mode").textContent = D.mode_note || "REPLAY · real recorded run, real time";
+  if (STATIC) frame(parseFloat(qs.get("t")));
+  else restart();
+}
+if (LIVE) { poll(); }
+else {   // ?src=data_last_live.js replays the last live run instead of the recorded one
+  const el = document.createElement("script");
+  el.src = qs.get("src") || "data_replay.js";
+  el.onload = start;
+  el.onerror = start;
+  document.head.appendChild(el);
+}
+</script>
+</body>
+</html>

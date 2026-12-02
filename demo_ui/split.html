@@ -22,7 +22,7 @@ header { display: flex; align-items: baseline; justify-content: space-between; p
 .mode.live { color: var(--wait); }
 main { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; padding: 0.4rem 1.4rem; min-height: 0; }
 .term { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; display: grid;
-  grid-template-rows: auto 1fr auto; min-height: 0; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
+  grid-template-rows: auto 1fr auto auto; min-height: 0; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,0.45); }
 .term.spec { border-color: #24563f; }
 .chrome { display: flex; align-items: center; gap: 0.8rem; padding: 0.55rem 0.9rem; background: var(--chrome);
   border-bottom: 1px solid var(--line); font-size: 0.82rem; color: var(--dim); }
@@ -54,9 +54,11 @@ main { display: grid; grid-template-columns: 1fr 1fr; gap: 1.1rem; padding: 0.4r
 .res span { white-space: nowrap; }
 .sub > span:last-child { min-width: 0; }
 .res b { color: var(--ok); }
-.meanwhile { border-left: 3px solid var(--spec); padding: 0.35rem 0 0.35rem 0.8rem; margin: 0.2rem 0 1rem 1.55rem;
-  background: rgba(62, 207, 142, 0.06); border-radius: 0 6px 6px 0; }
-.meanwhile .note { color: var(--dim); font-size: 0.86rem; }
+.bg { border-top: 1px dashed var(--line); padding: 0.55rem 1.3rem 0.65rem; font-size: 0.95rem; line-height: 1.5; min-height: 5.2rem; }
+.bg .hd { color: var(--faint); font-size: 0.72rem; letter-spacing: 0.08em; margin-bottom: 0.25rem; }
+.bg .none { color: var(--faint); }
+.tags { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.3rem 0 0 1.55rem; }
+.tags span { border: 1px solid var(--line); border-radius: 4px; padding: 0 0.4rem; font-size: 0.72rem; color: var(--dim); }
 .idle { color: var(--faint); font-style: italic; }
 .statusbar { display: flex; justify-content: space-between; padding: 0.5rem 1rem; border-top: 1px solid var(--line);
   font-size: 0.85rem; color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -74,6 +76,11 @@ footer { padding: 0.6rem 1.4rem 0.9rem; }
 .seg.think { background: var(--think); color: #2a140c; top: 0.25rem; height: 1.6rem; }
 .seg.wait { background: repeating-linear-gradient(135deg, #e5484d 0 9px, #b9343c 9px 18px); color: #fff; top: 0.25rem; height: 1.6rem; }
 .seg.spec { background: var(--spec); color: #06291a; top: 2.0rem; height: 1.05rem; line-height: 1.05rem; font-size: 0.62rem; }
+.seg.held { top: 2.0rem; height: 1.05rem; line-height: 0.95rem; font-size: 0.62rem; border: 1px dashed var(--spec);
+  background: rgba(62, 207, 142, 0.08); color: var(--spec); }
+.seg.hit { top: 0; height: 2.1rem; width: 3px; padding: 0; background: var(--spec); border-radius: 1px; }
+.saved { position: absolute; top: 0.25rem; height: 1.6rem; border: 1.5px dashed var(--spec); border-radius: 4px;
+  color: var(--spec); font-size: 0.8rem; font-weight: 700; line-height: 1.45rem; background: rgba(62, 207, 142, 0.08); text-align: center; white-space: nowrap; }
 .row .end { font-size: 1.05rem; padding-left: 0.8rem; font-variant-numeric: tabular-nums; }
 .axis { position: relative; height: 1.3rem; margin-left: 12rem; margin-right: 7.5rem; border-top: 1px solid var(--line); }
 .axis span { position: absolute; top: 0.15rem; transform: translateX(-50%); font-size: 0.7rem; color: var(--faint); }
@@ -82,12 +89,6 @@ footer { padding: 0.6rem 1.4rem 0.9rem; }
 .legend i.w { background: repeating-linear-gradient(135deg, #e5484d 0 4px, #b9343c 4px 8px) !important; }
 .legend i { display: inline-block; width: 0.9rem; height: 0.6rem; border-radius: 2px; margin-right: 0.45rem; vertical-align: middle; }
 .footnote { font-size: 0.7rem; color: var(--faint); margin-top: 0.35rem; margin-left: 12rem; }
-.banner { position: fixed; left: 50%; top: 57%; transform: translateX(-50%) translateY(0.6rem); opacity: 0;
-  background: #10231b; border: 1px solid #2f7a57; border-radius: 12px; padding: 0.85rem 1.6rem; text-align: center;
-  transition: opacity 0.5s, transform 0.5s; box-shadow: 0 14px 50px rgba(0,0,0,0.6); max-width: 70vw; }
-.banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-.banner .h { font-size: 1.45rem; font-weight: 700; color: var(--ok); }
-.banner .s { font-size: 0.9rem; color: var(--text); margin-top: 0.3rem; }
 .hint { position: fixed; right: 1.4rem; bottom: 0.4rem; font-size: 0.65rem; color: var(--faint); }
 body.static .hint { display: none; }
 body.static * { transition: none !important; animation: none !important; }
@@ -104,23 +105,26 @@ body.static * { transition: none !important; animation: none !important; }
     <div class="chrome"><span class="dots"><i></i><i></i><i></i></span>
       <span class="title">agent — without speculation</span><span class="clock" id="clockL"></span></div>
     <div class="body" id="bodyL"></div>
+    <div class="bg" id="bgL"></div>
     <div class="statusbar" id="statusL"></div>
   </section>
   <section class="term spec" id="paneR">
     <div class="chrome"><span class="dots"><i></i><i></i><i></i></span>
       <span class="title">agent — <b>with speculation</b></span><span class="clock" id="clockR"></span></div>
     <div class="body" id="bodyR"></div>
+    <div class="bg" id="bgR"></div>
     <div class="statusbar" id="statusR"></div>
   </section>
 </main>
 <footer>
   <div class="tl" id="tl"></div>
   <div class="legend"><span><i style="background:var(--think)"></i>model thinking</span>
-    <span><i class="w"></i>agent waiting for a tool (model idle)</span>
-    <span><i style="background:var(--spec)"></i>tool pre-running in the background</span></div>
+    <span><i class="w"></i>tool running, model idle</span>
+    <span><i style="background:var(--spec)"></i>pre-run in the background</span>
+    <span><i style="border:1px dashed var(--spec)"></i>pre-run result held</span>
+    <span><i style="background:var(--spec);width:3px"></i>result reused</span></div>
   <div class="footnote" id="footnote"></div>
 </footer>
-<div class="banner" id="banner"></div>
 <div class="hint">space pause · R restart · ←/→ seek</div>
 <script>
 "use strict";
@@ -155,11 +159,16 @@ const canon = (v) => v && typeof v === "object" && !Array.isArray(v)
   ? "{" + Object.keys(v).sort().map((k) => `${k}:${canon(v[k])}`).join(",") + "}" : String(v).toLowerCase();
 const sameCall = (a, b) => a.name === b.name && canon(a.args) === canon(b.args);
 
-function specFor(run, c) { return (run.specs || []).find((s) => sameCall(s, c)); }
+const specIdx = (run, c) => (run.specs || []).findIndex((s) => sameCall(s, c));
+function useTime(run, sp) {   // when the agent made the same call as this pre-run, if it did
+  for (const s of run.steps || []) for (const c of s.calls || []) if (sameCall(c, sp)) return c.t_start ?? s.llm_end;
+  return null;
+}
+const isScan = (name) => /_table$/.test(name);
 
 // Everything a pane shows at time t, derived from the run record alone (so replay, live and video frames agree).
 function paneState(run, t) {
-  const html = [], segs = [];
+  const html = [], segs = [], bg = [];
   let state = "idle", waited = 0, done = false;
   const steps = run.steps || [];
   for (let i = 0; i < steps.length; i++) {
@@ -176,28 +185,30 @@ function paneState(run, t) {
     }
     if (!s.calls || !s.calls.length) {   // final answer
       done = run.final != null;
+      const nCalls = steps.reduce((a, x) => a + (x.calls || []).length, 0);
       html.push(`<div class="block"><div class="line"><span class="bul ans">●</span><span class="big">${esc(run.final || "")}</span></div>` +
-        sub(run.success ? `<span class="okc">✓ correct</span> · finished in ${sec(run.wall_s ?? s.llm_end)}`
-                        : `<span class="waitc">✗ wrong</span> · finished in ${sec(run.wall_s ?? s.llm_end)}`) + `</div>`);
+        sub(`Done in ${sec(run.wall_s ?? s.llm_end)} · ${steps.length} model steps · ${nCalls} tool call${nCalls === 1 ? "" : "s"}`) + `</div>`);
       state = "done";
       break;
     }
     for (const c of s.calls) {
       const t0 = c.t_start ?? s.llm_end, t1 = c.t_end;
       const fin = t1 != null && t >= t1;
-      const sp = c.source === "spec_hit" || (!c.source && specFor(run, c));
+      const k = specIdx(run, c);
+      const sp = c.source === "spec_hit" || (!c.source && k >= 0);
       const w = (fin ? t1 : t) - t0;
       waited += Math.max(0, w);
-      if (w > 0.02 || !fin) segs.push(["wait", t0, fin ? t1 : t]);
+      if (w > 0.02 || !fin) segs.push(["wait", t0, fin ? t1 : t, c.name]);
       let h = `<div class="block"><div class="line"><span class="bul ${fin ? "ok" : "run"}">●</span>` +
         `<span><span class="tool">${esc(c.name)}</span><span class="args">(${fmtArgs(c.args)})</span></span></div>`;
+      const what = isScan(c.name) ? ` · ${esc(D?.rows_note || "")}` : "";
       if (sp) {
-        const ss = c.spec_start ?? specFor(run, c)?.start ?? 0;
-        h += fin ? sub(`<span class="specc">⚡ Reused the result pre-run since ${sec(ss)}</span> · waited only ${sec(t1 - t0)}`)
-                 : sub(`<span class="specc">⚡ Already pre-running since ${sec(ss)}</span> · waiting ${sec(t - t0)}…`);
+        if (fin) segs.push(["hit", t0, t0]);
+        h += fin ? sub(`Done in ${sec(t1 - t0)} · <span class="specc">⚡ result from pre-run #${k + 1}</span>`)
+                 : sub(`<span class="specc">${glyph(t)} Waiting for pre-run #${k + 1}… ${sec(t - t0)}</span>`);
       } else {
-        h += fin ? sub(`Done in ${sec(t1 - t0)}`)
-                 : sub(`<span class="waitc">${glyph(t)} Running… ${sec(t - t0)}</span> · ${esc(D?.rows_note || "")} · model idle`);
+        h += fin ? sub(`Done in ${sec(t1 - t0)}${what}`)
+                 : sub(`<span class="waitc">${glyph(t)} Running… ${sec(t - t0)}</span>${what}`);
       }
       if (fin && c.result) h += sub(resultHTML(c.result));
       html.push(h + `</div>`);
@@ -205,20 +216,28 @@ function paneState(run, t) {
     }
     if (state === "wait") break;
   }
-  // speculative runs that the agent has not asked for yet: shown as a background job under the spinner
-  for (const sp of run.specs || []) {
-    if (sp.start == null || t < sp.start) continue;
-    const end = sp.end ?? null;
-    segs.push(["spec", sp.start, end != null && t >= end ? end : t]);
-    const claimed = steps.some((s) => (s.calls || []).some((c) => sameCall(c, sp) && t >= (c.t_start ?? s.llm_end ?? 1e9)));
-    if (claimed) continue;
-    const running = end == null || t < end;
-    html.push(`<div class="meanwhile"><div><span class="specc">⚡ Meanwhile: ${running ? `${glyph(t)} pre-running` : "pre-run finished"}</span> ` +
-      `<span class="tool">${esc(sp.name)}</span><span class="args">(${fmtArgs(sp.args)})</span> · ${running ? sec(t - sp.start) : `done in ${sec(end - sp.start)}, result held`}</div>` +
-      `<div class="note">predicted from the question by a rule · read-only, so safe to run early · result kept private until the agent asks for exactly this call</div></div>`);
-    if (state === "think") state = "think+spec";
-  }
-  return { html: html.join(""), segs, state, waited, done };
+  // speculative pre-runs: a background job, like a background task in a terminal agent
+  (run.specs || []).forEach((sp, i) => {
+    if (sp.start == null || t < sp.start) return;
+    const end = sp.end ?? null, running = end == null || t < end;
+    const use = useTime(run, sp), used = use != null && t >= use;
+    const over = run.done && run.wall_s != null && t >= run.wall_s;
+    segs.push(["spec", sp.start, running ? t : end, sp.name]);
+    if (!running) {
+      const hEnd = used ? use : over ? run.wall_s : t;
+      if (hEnd - end > 0.05) segs.push(["held", end, hEnd]);
+    }
+    const st = running ? `<span class="specc">${glyph(t)} Running… ${sec(t - sp.start)}</span>`
+      : used ? `Done in ${sec(end - sp.start)} · <span class="okc">used at ${sec(use)}</span>`
+      : over ? `Done in ${sec(end - sp.start)} · discarded, never asked for`
+      : `Done in ${sec(end - sp.start)} · <span class="specc">result held</span>`;
+    bg.push(`<div class="line"><span class="bul sp">⚡</span><span><span class="tool">pre-run #${i + 1}</span> ` +
+      `<span class="args">${esc(sp.name)}(${fmtArgs(sp.args)})</span></span></div>` + sub(st) +
+      `<div class="tags"><span>predicted by rule ${esc(sp.rule || "")}</span><span>read-only ✓</span>` +
+      `<span>${used ? "exact match → reused" : "reused only on an exact match"}</span></div>`);
+    if (state === "think" && running) state = "think+spec";
+  });
+  return { html: html.join(""), bg: bg.join(""), segs, state, waited, done };
 }
 
 const STATE_TXT = { idle: ["", ""], think: ["think", "model thinking"], "think+spec": ["think", "model thinking · tool pre-running"],
@@ -227,11 +246,14 @@ const STATE_TXT = { idle: ["", ""], think: ["think", "model thinking"], "think+s
 function renderPane(side, run, t, waitingMsg) {
   const body = $("body" + side), status = $("status" + side), clock = $("clock" + side);
   const q = D?.task?.prompt || "";
+  const bgEl = $("bg" + side), off = side === "L";
+  const bgEmpty = `<div class="hd">BACKGROUND JOBS</div><div class="none">${off ? "none · speculation off" : "none yet"}</div>`;
   if (!run) {
     body.innerHTML = q ? `<div class="prompt"><span class="gt">›</span>${esc(q)}</div><div class="idle">${esc(waitingMsg || "")}</div>` : "";
-    status.innerHTML = ""; clock.textContent = ""; return null;
+    status.innerHTML = ""; clock.textContent = ""; bgEl.innerHTML = bgEmpty; return null;
   }
   const st = paneState(run, Math.max(0, t));
+  bgEl.innerHTML = t >= 0 && st.bg ? `<div class="hd">BACKGROUND JOBS</div>${st.bg}` : bgEmpty;
   body.innerHTML = `<div class="prompt"><span class="gt">›</span>${esc(q)}</div>` + (t >= 0 ? st.html : "");
   const [cls, txt] = STATE_TXT[st.state] || ["", ""];
   status.innerHTML = `<span class="state ${cls}">${t >= 0 ? txt : "ready"}</span>` +
@@ -241,16 +263,18 @@ function renderPane(side, run, t, waitingMsg) {
   return st;
 }
 
-const SEGTXT = { think: "thinking", wait: "waiting", spec: "pre-running the query" };
-function renderTimeline(rows, scale, tHead) {
+const SEGTXT = { think: () => "thinking", wait: (n) => n, spec: (n) => `pre-run ${n}`, held: () => "held" };
+function renderTimeline(rows, scale, tHead, saved) {
   const pct = (x) => `${(100 * x / scale).toFixed(3)}%`;
   let h = "";
   for (const r of rows) {
     const segs = r.st ? r.st.segs : [];
     h += `<div class="row"><div class="lab">${r.label}</div><div class="track">` +
-      segs.filter(([, a, b]) => b > a).map(([k, a, b]) => `<div class="seg ${k}" style="left:${pct(a)};width:${pct(b - a)}">` +
-        `${(b - a) / scale > 0.07 ? `${SEGTXT[k]} ${sec(b - a)}` : ""}</div>`).join("") +
-      `</div><div class="end">${r.st && r.st.done ? `<b>${sec(r.run.wall_s)}</b>` : ""}</div></div>`;
+      segs.filter(([k, a, b]) => b > a || k === "hit").map(([k, a, b, n]) => k === "hit" ? `<div class="seg hit" style="left:${pct(a)}"></div>` :
+        `<div class="seg ${k}" style="left:${pct(a)};width:${pct(b - a)}">` +
+        `${(b - a) / scale > (k === "held" ? 0.035 : 0.07) ? `${SEGTXT[k](n)} ${k === "held" ? "" : sec(b - a)}` : ""}</div>`).join("") +
+      (saved && saved.row === r ? `<div class="saved" style="left:${pct(saved.a)};width:${pct(saved.b - saved.a)}">−${(saved.b - saved.a).toFixed(2)} s · −${(100 * (saved.b - saved.a) / saved.b).toFixed(0)}%</div>` : "") +
+      `</div><div class="end">${r.st && r.st.done ? `<b>${r.run.wall_s.toFixed(2)}s</b> ${r.run.success ? '<span class="okc">✓</span>' : '<span class="waitc">✗</span>'}` : ""}</div></div>`;
   }
   const step = scale > 30 ? 5 : 2;
   let ax = "";
@@ -260,25 +284,14 @@ function renderTimeline(rows, scale, tHead) {
   $("tl").innerHTML = h;
 }
 
-function showBanner(b0, b2) {
-  const ban = $("banner");
-  if (!(b0 && b2 && b0.final != null && b2.final != null)) { ban.classList.remove("show"); return; }
-  const d = b0.wall_s - b2.wall_s, pc = 100 * d / b0.wall_s;
-  const same = b0.success && b2.success;
-  const w0 = b0.steps.flatMap((s) => s.calls || []).reduce((a, c) => a + (c.t_end - (c.t_start ?? 0)), 0);
-  const w2 = b2.steps.flatMap((s) => s.calls || []).reduce((a, c) => a + (c.t_end - (c.t_start ?? 0)), 0);
-  ban.innerHTML = `<div class="h">${same ? "Same correct answer" : "Answers"} · ${d >= 0 ? `${d.toFixed(2)} s faster (−${pc.toFixed(0)}%)` : `${(-d).toFixed(2)} s slower`}</div>` +
-    `<div class="s">Waiting for the tool: ${w0.toFixed(1)} s → ${w2.toFixed(1)} s — the ${esc(D?.rows_note || "")} query ran while the model was still thinking</div>`;
-  ban.classList.add("show");
-}
-
 function frame(t) {
   const b0 = D.runs.B0, b2 = D.runs.B2;
   const scale = Math.max(b0?.wall_s || 0, b2?.wall_s || 0, 10) * 1.04;
   const s0 = renderPane("L", b0, t), s2 = renderPane("R", b2, t);
-  renderTimeline([{ label: "<b>without</b> speculation", run: b0, st: s0 }, { label: "<b>with</b> speculation", run: b2, st: s2 }], scale,
-    t > Math.max(b0.wall_s, b2.wall_s) + 0.2 ? null : t);
-  if (t >= Math.max(b0.wall_s, b2.wall_s) + 0.4) showBanner(b0, b2); else $("banner").classList.remove("show");
+  const end = Math.max(b0.wall_s, b2.wall_s);
+  const rows = [{ label: "<b>without</b> speculation", run: b0, st: s0 }, { label: "<b>with</b> speculation", run: b2, st: s2 }];
+  const saved = t >= end && b0.wall_s > b2.wall_s ? { row: rows[1], a: b2.wall_s, b: b0.wall_s } : null;
+  renderTimeline(rows, scale, t > end + 0.2 ? null : t, saved);
 }
 
 function setup() {
