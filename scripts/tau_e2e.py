@@ -289,7 +289,8 @@ def main():
     if out_f.exists():
         for line in out_f.read_text().splitlines():
             x = json.loads(line)
-            done_keys.add((x["task_index"], x["variant"], x["rep"]))
+            if not x["error"]:  # a failed run (e.g. a crashed server) is retried on the next start
+                done_keys.add((x["task_index"], x["variant"], x["rep"]))
     record = {}
     if (d / "record.jsonl").exists():
         for line in (d / "record.jsonl").read_text().splitlines():

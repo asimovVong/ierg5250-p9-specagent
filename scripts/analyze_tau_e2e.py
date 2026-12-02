@@ -37,7 +37,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     rows = [json.loads(l) for l in (d / "timed.jsonl").read_text().splitlines()]
     rec = {x["task_index"]: x for x in map(json.loads, (d / "record.jsonl").read_text().splitlines())}
-    by = {(r["task_index"], r["variant"], r["rep"]): r for r in rows}
+    by = {(r["task_index"], r["variant"], r["rep"]): r for r in rows}  # a retried run replaces its failed attempt
+    rows = list(by.values())
     variants = sorted({r["variant"] for r in rows} - {"none"}, key=list(NAMES).index)
     summary = {"tasks_recorded": len(rec), "record_reward": round(st.mean(x["reward"] for x in rec.values()), 3),
                "runs": len(rows), "by_variant": {}}
