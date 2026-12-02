@@ -67,6 +67,15 @@ scripts/bench_backtoback.py    the same step-1 request sent 0-3 s after step 0 (
 scripts/serve_insert_first.py  mlx_lm.server storing its prompt cache before replying (runtime patch, package untouched)
 scripts/serve_instrumented.py  mlx_lm.server with timing probes on the generation thread
 scripts/record_demo.py         renders a real demo run to a 2560x1440 video from its timestamped output
+scripts/bench_backtoback.py --loads idle gpu server cpu   what runs during the gap: GPU work in another process,
+                               the same server busy, or CPU load (is it request proximity or recent chip load?)
+scripts/bench_sustained.py     decode speed over one long generation and after rests of 0-10 s (throttling test)
+scripts/analyze_gapload.py     gap-load and sustained-decode analysis
+scripts/tau_e2e.py             tau-bench airline end to end: official env, tools, tasks and reward; the local 8B
+                               serves customers simulated with tau-bench's own user prompt; record once, then time
+                               none / rules / oracle / small with the recorded customer (identical conversations)
+scripts/run_tau_e2e.sh         resumable pipeline for the above (servers restarted every 4 tasks)
+scripts/analyze_tau_e2e.py     paired agent-time savings per conversation
 ```
 
 tau-bench data are not in this repo: download `historical_trajectories/gpt-4o-{airline,retail}.json` and
